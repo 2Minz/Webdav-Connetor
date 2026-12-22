@@ -1,14 +1,14 @@
-# Webdav Connetor
+# UDrive
 
 Windows 11 x64에서 여러 Synology NAS의 HTTPS WebDAV를 드라이브로 연결하는 WinForms 클라이언트입니다. 드라이브별 설정·연결·연결 해제, 안전한 비밀번호 저장, 트레이, 로그인 자동 시작을 지원합니다.
 
 ## 설치와 사용
 
-배포 파일: [Webdav Connetor 0.2.3 installer](https://github.com/2Minz/Webdav-Connetor/releases/download/v0.2.3/Webdav-Connetor-Setup-0.2.3-win-x64.exe)
+이전 배포 파일: [Webdav Connetor 0.2.3 installer](https://github.com/2Minz/Webdav-Connetor/releases/download/v0.2.3/Webdav-Connetor-Setup-0.2.3-win-x64.exe). 현재 소스의 UDrive 이름과 변경 사항이 포함된 새 installer는 아직 배포되지 않았습니다.
 
 [최신 배포](https://github.com/2Minz/Webdav-Connetor/releases/latest) · [소스 저장소](https://github.com/2Minz/Webdav-Connetor)
 
-1. 인스톨러를 실행합니다. UnionDrive와 공식 rclone, .NET 10 Windows Desktop Runtime이 함께 설치됩니다. WinFsp가 없으면 공식 MSI의 Core 구성만 설치합니다. 설치 중 WinFsp에 대한 Windows 관리자 권한 요청(UAC)이 표시될 수 있습니다.
+1. 인스톨러를 실행합니다. UDrive와 공식 rclone, .NET 10 Windows Desktop Runtime이 함께 설치됩니다. WinFsp가 없으면 공식 MSI의 Core 구성만 설치합니다. 설치 중 WinFsp에 대한 Windows 관리자 권한 요청(UAC)이 표시될 수 있습니다.
 2. 기존에 사용하던 자동 마운트/CMD/VBS 작업이 같은 드라이브 문자를 사용한다면 먼저 해제합니다.
 3. **드라이브 추가**에서 이름, HTTPS 서버 주소(접두사 없이 호스트만 입력), 포트, 공유 폴더(비우면 루트), NAS 계정, 비밀번호, 드라이브 문자, 볼륨 이름을 입력합니다. 필요한 수만큼 추가할 수 있으며 D:~Z: 사이에 중복 없이 지정합니다.
 4. 목록에서 드라이브를 선택한 후 **연결**, **연결 해제**, **드라이브 열기**, **설정**을 각각 사용합니다. 연결 중인 프로필은 해제 후 변경할 수 있습니다.
@@ -31,13 +31,13 @@ Windows 11 x64에서 여러 Synology NAS의 HTTPS WebDAV를 드라이브로 연�
 
 ## 종료 및 제거
 
-Windows 설정의 설치된 앱 또는 시작 메뉴의 **UnionDrive 제거**를 사용합니다. 제거를 확정한 이후에만 정리를 시작합니다.
+Windows 설정의 설치된 앱 또는 시작 메뉴의 **UDrive 제거**를 사용합니다. 제거를 확정한 이후에만 정리를 시작합니다.
 
-- 실행 중인 UnionDrive에 종료를 요청하고 자신의 모든 마운트를 정상 종료합니다.
+- 실행 중인 UDrive에 종료를 요청하고 자신의 모든 마운트를 정상 종료합니다.
 - VFS 전송 중/대기/실패 파일이나 Dirty 캐시가 있으면 종료/제거를 보류합니다. 열린 NAS 파일을 저장하고 닫은 뒤 다시 시도하세요.
 - 제거 성공 시 현재 사용자의 프로필, 인증정보, 로그, 캐시, 자동 시작 Run 항목, 설치용 레지스트리, 바로 가기와 앱/rclone/.NET 파일을 삭제합니다.
 - 이 인스톨러가 새로 설치한 동일 버전의 WinFsp만 함께 제거합니다. 기존에 설치되어 있던 WinFsp 및 외부에서 다른 버전으로 교체한 WinFsp는 보존합니다.
-- 다른 프로그램/사용자가 만든 rclone config, CMD/VBS, 스케줄러, 드라이브 및 레지스트리 항목은 변경하지 않습니다. UnionDrive 자체는 스케줄러를 생성하지 않습니다.
+- 다른 프로그램/사용자가 만든 rclone config, CMD/VBS, 스케줄러, 드라이브 및 레지스트리 항목은 변경하지 않습니다. UDrive 자체는 스케줄러를 생성하지 않습니다.
 - 함께 설치한 WinFsp를 나중에 다른 프로그램도 사용하게 됐다면 제거 시 해당 프로그램에도 영향을 줄 수 있습니다. 설치/제거 후 Windows 재시작이 필요한 경우 인스톨러가 안내합니다.
 
 Windows 종료 시 전체 드라이브에 대해 총 3초 범위에서 정상 종료를 시도합니다. 강제 OS 종료/앱 충돌 상황에서 전송 완료를 보장하지는 않습니다. 미전송 캐시의 자동 삭제는 하지 않습니다. 앱은 디스크의 Dirty 메타데이터를 확인해 설정 변경/프로필 삭제/제거로 미전송 데이터를 잃지 않도록 보호합니다.

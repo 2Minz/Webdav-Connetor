@@ -1,20 +1,21 @@
-﻿#define AppVersion "0.2.3"
+﻿#define AppVersion "0.2.4"
 #define WinFspProduct "{C79D9B29-3AF0-45B3-9DB9-226F3C2D2204}"
 
 [Setup]
 AppId={{5506E725-88B2-4797-8D9F-1722B924FA8F}
-AppName=Webdav Connetor
+AppName=UDrive
 AppVersion={#AppVersion}
 AppPublisher=D.M.Kang
 DefaultDirName={localappdata}\Programs\UnionDrive
 DisableDirPage=yes
-DefaultGroupName=Webdav Connetor
+DefaultGroupName=UDrive
+UsePreviousGroup=no
 PrivilegesRequired=lowest
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.22000
 OutputDir=..\dist
-OutputBaseFilename=Webdav-Connetor-Setup-{#AppVersion}-win-x64
+OutputBaseFilename=UDrive-Setup-{#AppVersion}-win-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -38,20 +39,23 @@ Source: "publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs creat
 Source: "vendor\winfsp-2.1.25156.msi"; Flags: dontcopy
 
 [Icons]
-Name: "{group}\Webdav Connetor"; Filename: "{app}\UnionDrive.exe"
-Name: "{group}\Webdav Connetor 제거"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\Webdav Connetor"; Filename: "{app}\UnionDrive.exe"; Tasks: desktopicon
+Name: "{group}\UDrive"; Filename: "{app}\UnionDrive.exe"
+Name: "{group}\UDrive 제거"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\UDrive"; Filename: "{app}\UnionDrive.exe"; Tasks: desktopicon
 
 [InstallDelete]
 Type: files; Name: "{userprograms}\UnionDrive\UnionDrive.lnk"
 Type: files; Name: "{userprograms}\UnionDrive\UnionDrive 제거.lnk"
 Type: files; Name: "{autodesktop}\UnionDrive.lnk"
+Type: files; Name: "{userprograms}\Webdav Connetor\Webdav Connetor.lnk"
+Type: files; Name: "{userprograms}\Webdav Connetor\Webdav Connetor 제거.lnk"
+Type: files; Name: "{autodesktop}\Webdav Connetor.lnk"
 
 [Registry]
 Root: HKCU; Subkey: "Software\UnionDrive\Installation"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
 
 [Run]
-Filename: "{app}\UnionDrive.exe"; Description: "Webdav Connetor 실행"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\UnionDrive.exe"; Description: "UDrive 실행"; Flags: nowait postinstall skipifsilent
 
 [Code]
 var
@@ -91,7 +95,7 @@ begin
     if not Exec(ExpandConstant('{app}\UnionDrive.exe'), '--prepare-update', '', SW_HIDE,
       ewWaitUntilTerminated, Code) then Code := -1;
     if Code <> 0 then begin
-      Result := '기존 드라이브 작업 또는 미전송 파일이 있어 설치를 보류했습니다. 파일 전송을 완료하고 Webdav Connetor를 종료한 후 다시 설치하세요.';
+      Result := '기존 드라이브 작업 또는 미전송 파일이 있어 설치를 보류했습니다. 파일 전송을 완료하고 UDrive를 종료한 후 다시 설치하세요.';
       Exit;
     end;
   end;
@@ -155,7 +159,7 @@ begin
   if not Exec(ExpandConstant('{app}\UnionDrive.exe'), '--uninstall-cleanup', '', SW_HIDE,
     ewWaitUntilTerminated, Code) then Code := -1;
   if Code <> 0 then begin
-    MsgBox('Webdav Connetor 사용자 데이터 정리에 실패했습니다. 데이터는 보존되었으며 제거를 중지했습니다.', mbError, MB_OK);
+    MsgBox('UDrive 사용자 데이터 정리에 실패했습니다. 데이터는 보존되었으며 제거를 중지했습니다.', mbError, MB_OK);
     Exit;
   end;
   Result := True;

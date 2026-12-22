@@ -10,14 +10,34 @@ internal static class StartupManager
         get
         {
             using var key = Registry.CurrentUser.OpenSubKey(Key);
-            return key?.GetValue("Webdav Connetor") is string || key?.GetValue("UnionDrive") is string;
+            return IsOurs(key?.GetValue("UDrive")) || IsOurs(key?.GetValue("Webdav Connetor")) || IsOurs(key?.GetValue("UnionDrive"));
         }
     }
     public static void Set(bool enabled)
     {
         using var key = Registry.CurrentUser.CreateSubKey(Key);
-        key.DeleteValue("UnionDrive", throwOnMissingValue: false);
-        if (enabled) key.SetValue("Webdav Connetor", $"\"{Environment.ProcessPath}\" --startup", RegistryValueKind.String);
-        else key.DeleteValue("Webdav Connetor", throwOnMissingValue: false);
+        if (enabled)
+        {
+            var current = key.GetValue("UDrive");
+            if (current is not null && !IsOurs(current)) throw new InvalidOperationException("UDrive라는 다른 자동 시작 항목이 있어 변경하지 않았습니다.");
+            key.SetValue("UDrive", Command, RegistryValueKind.String);
+        }
+        else if (IsOurs(key.GetValue("UDrive"))) key.DeleteValue("UDrive", false);
+        foreach (var name in new[] { "Webdav Connetor", "UnionDrive" })
+            if (IsOurs(key.GetValue(name))) key.DeleteValue(name, false);
     }
+
+    public static void Migrate()
+    {
+        using var key = Registry.CurrentUser.OpenSubKey(Key, true);
+        if (key is null || key.GetValue("UDrive") is not null) return;
+        if (!IsOurs(key.GetValue("Webdav Connetor")) && !IsOurs(key.GetValue("UnionDrive"))) return;
+        key.SetValue("UDrive", Command, RegistryValueKind.String);
+        foreach (var name in new[] { "Webdav Connetor", "UnionDrive" })
+            if (IsOurs(key.GetValue(name))) key.DeleteValue(name, false);
+    }
+
+    private static string Command => $"\"{Environment.ProcessPath}\" --startup";
+    private static bool IsOurs(object? value) => value is string command &&
+        string.Equals(command, Command, StringComparison.OrdinalIgnoreCase);
 }

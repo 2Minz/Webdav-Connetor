@@ -21,6 +21,8 @@ internal sealed class MountManager : IDisposable
     private bool stopping;
     private MountLease? lease;
     private Task? exitTask;
+    private string? ownedExecutable;
+    private long ownedStartTicks;
     public MountState State { get; private set; }
     public bool HasProcess => process is { HasExited: false };
     public event Action<string>? Changed;
@@ -80,6 +82,10 @@ internal sealed class MountManager : IDisposable
             process = mounted;
             try { mounted.Start(); }
             catch { process = null; mounted.Dispose(); throw; }
+            // Retain the process handle so a reused PID cannot identify a different process.
+            _ = mounted.SafeHandle;
+            ownedExecutable = Path.GetFullPath(executable);
+            ownedStartTicks = mounted.StartTime.ToUniversalTime().Ticks;
             foreach (var key in info.Environment.Keys.Where(k => k.StartsWith("RCLONE_", StringComparison.OrdinalIgnoreCase)).ToArray())
                 info.Environment.Remove(key);
             drain = Task.WhenAll(RcloneManager.DrainAsync(mounted.StandardOutput), RcloneManager.DrainAsync(mounted.StandardError));
@@ -123,7 +129,16 @@ internal sealed class MountManager : IDisposable
     {
         await mounted.WaitForExitAsync();
         if (ReferenceEquals(process, mounted) && options.ManagedProfile)
-        { try { ExplorerDriveAppearance.Restore(options.Drive); } catch { } }
+        {
+            try
+            {
+                ExplorerDriveAppearance.Restore(options.Drive);
+                // Allow WinFsp to release the mount before announcing its removal.
+                await Task.Delay(250);
+                ExplorerDriveAppearance.NotifyDisconnected(options.Drive);
+            }
+            catch { }
+        }
         if (ReferenceEquals(process, mounted) && lease is not null && options.DataRoot is not null)
         {
             try { lease.Remove(options.DataRoot); lease = null; } catch (Exception) { }
@@ -146,6 +161,21 @@ internal sealed class MountManager : IDisposable
             throw new InvalidOperationException("rclone 제어 프로세스가 일치하지 않습니다.");
     }
 
+    public async Task AssertSafeToChangeAsync()
+    {
+        if (HasProcess)
+        {
+            await CheckIdentityAsync();
+            using var stats = await CallAsync("vfs/stats");
+            var cache = stats.RootElement.GetProperty("diskCache");
+            if (cache.GetProperty("uploadsInProgress").GetInt32() != 0 ||
+                cache.GetProperty("uploadsQueued").GetInt32() != 0 ||
+                cache.GetProperty("erroredFiles").GetInt32() != 0)
+                throw new InvalidOperationException("전송 중이거나 실패한 캐시가 있습니다. 전송이 완료된 후 설정을 변경하세요.");
+        }
+        if (options.CacheDirectory is not null) CacheGuard.AssertClean(options.CacheDirectory);
+    }
+
     public async Task DisconnectAsync()
     {
         if (!HasProcess)
@@ -153,6 +183,7 @@ internal sealed class MountManager : IDisposable
             Report(MountState.Disconnected, "연결 끊김");
             return;
         }
+        var previousState = State;
         stopping = true;
         Changed?.Invoke("연결 해제 준비 중 · 열어 둔 파일을 닫아 주세요.");
         try
@@ -164,14 +195,25 @@ internal sealed class MountManager : IDisposable
             {
                 using var stats = await CallAsync("vfs/stats");
                 var cache = stats.RootElement.GetProperty("diskCache");
-                if (cache.GetProperty("uploadsInProgress").GetInt32() == 0 &&
+                var transfersFinished = cache.GetProperty("uploadsInProgress").GetInt32() == 0 &&
                     cache.GetProperty("uploadsQueued").GetInt32() == 0 &&
-                    cache.GetProperty("erroredFiles").GetInt32() == 0) break;
+                    cache.GetProperty("erroredFiles").GetInt32() == 0;
+                if (transfersFinished)
+                {
+                    try
+                    {
+                        if (options.CacheDirectory is not null) CacheGuard.AssertClean(options.CacheDirectory);
+                        break;
+                    }
+                    catch (DirtyCacheException) when (DateTime.UtcNow < deadline)
+                    {
+                        Changed?.Invoke("캐시 전송 완료를 기다리는 중입니다. 열어 둔 파일을 닫아 주세요.");
+                    }
+                }
                 if (DateTime.UtcNow >= deadline)
-                    throw new InvalidOperationException("NAS로 전송 중이거나 전송에 실패한 캐시 파일이 있습니다. 파일을 닫고 전송 완료 후 다시 연결 해제하세요.");
-                await Task.Delay(500);
+                    throw new InvalidOperationException("NAS로 전송되지 않은 캐시가 있습니다. 열려 있는 파일을 닫고 전송이 완료된 후 다시 연결 해제하세요.");
+                await Task.Delay(transfersFinished ? 2000 : 500);
             }
-            if (options.CacheDirectory is not null) CacheGuard.AssertClean(options.CacheDirectory);
             try { using var response = await CallAsync("core/quit"); }
             catch (HttpRequestException) { /* The process may close HTTP before replying. */ }
             catch (TaskCanceledException) { }
@@ -184,8 +226,48 @@ internal sealed class MountManager : IDisposable
         }
         catch (Exception ex)
         {
-            Report(MountState.Error, HasProcess ? SafeMessage(ex) + " 연결 해제를 다시 시도하세요." : "rclone이 종료되었습니다.");
+            Report(HasProcess && previousState == MountState.Connected ? MountState.Connected : MountState.Error,
+                HasProcess ? SafeMessage(ex) : "rclone이 종료되었습니다.");
             if (HasProcess) throw;
+        }
+        finally { stopping = false; }
+    }
+
+    public async Task ForceDisconnectAsync()
+    {
+        var mounted = process;
+        if (mounted is null || mounted.HasExited)
+        {
+            Report(MountState.Disconnected, "연결 끊김");
+            return;
+        }
+        var previousState = State;
+        stopping = true;
+        Changed?.Invoke("선택한 드라이브의 전송을 중단하고 있습니다.");
+        try
+        {
+            if (ownedExecutable is null || mounted.StartTime.ToUniversalTime().Ticks != ownedStartTicks ||
+                !string.Equals(mounted.MainModule?.FileName, ownedExecutable, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("관리 중인 드라이브 프로세스를 확인할 수 없어 중단하지 않았습니다.");
+            // This is the Process instance started by this session, not a process found by name or PID.
+            mounted.Kill();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+            await mounted.WaitForExitAsync(timeout.Token);
+            if (drain is not null) await drain;
+            if (exitTask is not null) await exitTask;
+            mounted.Dispose(); process = null; control?.Dispose(); control = null; drain = null;
+            ownedExecutable = null; ownedStartTicks = 0;
+            Report(MountState.Disconnected, "연결 해제됨 · 미전송 캐시는 이 PC에 보존됩니다. 다시 연결하면 전송될 수 있습니다.");
+        }
+        catch (Exception ex)
+        {
+            if (!HasProcess)
+            {
+                Report(MountState.Disconnected, "연결 해제됨 · 미전송 캐시는 이 PC에 보존됩니다.");
+                return;
+            }
+            Report(previousState, SafeMessage(ex));
+            throw;
         }
         finally { stopping = false; }
     }

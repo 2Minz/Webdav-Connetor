@@ -117,6 +117,12 @@ internal static class ExplorerDriveAppearance
         Registry.CurrentUser.DeleteSubKey(path, false);
     }
     private static void Notify(string drive) => SHChangeNotify(0x00002000, 0x0005, drive + "\\", IntPtr.Zero);
+    public static void NotifyDisconnected(string drive)
+    {
+        // A letter that has been reused or is still mapped must not be reported as removed.
+        if (EnvironmentDetector.DriveExists(drive)) return;
+        SHChangeNotify(0x00000080, 0x0005, drive + "\\", IntPtr.Zero);
+    }
     [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
     private static extern int WNetGetConnection(string local, StringBuilder remote, ref int length);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)]

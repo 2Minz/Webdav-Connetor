@@ -2,6 +2,11 @@ using System.Text.Json;
 
 namespace UnionDrive.App;
 
+internal sealed class DirtyCacheException : InvalidOperationException
+{
+    public DirtyCacheException() : base("NAS로 전송되지 않은 캐시가 있습니다. 열려 있는 파일을 닫고 전송이 완료된 후 다시 시도하세요.") { }
+}
+
 internal static class CacheGuard
 {
     public static IEnumerable<string> Files(string root)
@@ -28,8 +33,9 @@ internal static class CacheGuard
             try
             {
                 using var metadata = JsonDocument.Parse(File.ReadAllText(file));
-                if (!metadata.RootElement.TryGetProperty("Dirty", out var dirty) || dirty.ValueKind != JsonValueKind.False)
-                    throw new InvalidOperationException("NAS로 전송되지 않은 캐시가 있습니다. 다시 연결해 전송을 완료한 후 설정 변경·삭제를 시도하세요.");
+                if (!metadata.RootElement.TryGetProperty("Dirty", out var dirty) || dirty.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                    throw new InvalidOperationException("캐시 상태를 확인할 수 없어 작업을 중지했습니다.");
+                if (dirty.ValueKind == JsonValueKind.True) throw new DirtyCacheException();
             }
             catch (JsonException) { throw new InvalidOperationException("캐시 상태를 확인할 수 없어 삭제를 중지했습니다."); }
         }

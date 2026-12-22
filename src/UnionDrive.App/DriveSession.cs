@@ -8,7 +8,20 @@ internal sealed class DriveSession : IDisposable
     private readonly Action<string> stateHandler;
     private bool desired;
     private bool retrying;
-    public ConnectionProfile Profile { get; }
+    public ConnectionProfile Profile { get; private set; }
+    public async Task SetAutoConnectAsync(bool enabled, Action<ConnectionProfile> save)
+    {
+        if (Busy || lifetime.IsCancellationRequested) throw new InvalidOperationException("드라이브 작업이 끝난 후 다시 시도하세요.");
+        Busy = true; Changed?.Invoke();
+        try
+        {
+            await Mount.AssertSafeToChangeAsync();
+            var updated = Profile with { AutoConnect = enabled };
+            save(updated);
+            Profile = updated;
+        }
+        finally { Busy = false; Changed?.Invoke(); }
+    }
     public MountManager Mount { get; }
     public bool Busy { get; private set; }
     public bool Failed { get; private set; }
@@ -54,12 +67,12 @@ internal sealed class DriveSession : IDisposable
         finally { Busy = false; Changed?.Invoke(); }
     }
 
-    public async Task DisconnectAsync()
+    public async Task DisconnectAsync(bool force = false)
     {
         desired = false;
         if (Busy) throw new InvalidOperationException("드라이브 작업이 끝난 후 다시 시도하세요.");
         Busy = true; Changed?.Invoke();
-        try { await Mount.DisconnectAsync(); Failed = false; logger.Write("MountStopped", Profile.Id); }
+        try { if (force) await Mount.ForceDisconnectAsync(); else await Mount.DisconnectAsync(); Failed = false; logger.Write("MountStopped", Profile.Id); }
         catch (Exception ex) { Message = MountManager.SafeMessage(ex); throw; }
         finally { Busy = false; Changed?.Invoke(); }
     }

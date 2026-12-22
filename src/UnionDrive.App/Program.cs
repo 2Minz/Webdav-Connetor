@@ -10,7 +10,7 @@ internal static class Program
         using var instance = new Mutex(true, AppLifetime.MutexName, out var firstInstance);
         if (!firstInstance)
         {
-            MessageBox.Show("Webdav Connetor가 이미 실행 중입니다.", "Webdav Connetor");
+            MessageBox.Show("UDrive가 이미 실행 중입니다.", "UDrive");
             return 0;
         }
         ApplicationConfiguration.Initialize();
