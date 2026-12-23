@@ -51,7 +51,7 @@ internal static class UiTheme
                 list.BackColor = Color.White;
                 list.ForeColor = Ink;
             }
-            else if (control is CheckBox check)
+            else if (control is CheckBox check && control is not ToggleCheckBox)
                 check.Margin = new Padding(3, 8, 24, 3);
             Style(control, accept);
         }
@@ -89,6 +89,19 @@ internal static class UiTheme
         return field;
     }
 
+    public static void DrawToggle(Graphics graphics, Rectangle bounds, bool isOn, bool enabled)
+    {
+        if (bounds.Width < 4 || bounds.Height < 4) return;
+        graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using var path = Rounded(bounds, bounds.Height / 2);
+        using var track = new SolidBrush(!enabled ? Color.FromArgb(198, 205, 218) : isOn ? Accent : Color.FromArgb(159, 171, 190));
+        graphics.FillPath(track, path);
+        var size = bounds.Height - 6;
+        var x = isOn ? bounds.Right - size - 3 : bounds.X + 3;
+        using var knob = new SolidBrush(Color.White);
+        graphics.FillEllipse(knob, x, bounds.Y + 3, size, size);
+    }
+
     public static GraphicsPath Rounded(Rectangle bounds, int radius)
     {
         var path = new GraphicsPath();
@@ -99,6 +112,34 @@ internal static class UiTheme
         path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
         path.CloseFigure();
         return path;
+    }
+}
+
+internal sealed class ToggleCheckBox : CheckBox
+{
+    public ToggleCheckBox()
+    {
+        AutoSize = false;
+        Size = new Size(170, 44);
+        AccessibleRole = AccessibleRole.CheckButton;
+        SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+        CheckedChanged += (_, _) => Invalidate();
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.Clear(Parent?.BackColor ?? UiTheme.Background);
+        var track = new Rectangle(2, (ClientSize.Height - 30) / 2, 58, 30);
+        UiTheme.DrawToggle(e.Graphics, track, Checked, Enabled);
+        var text = new Rectangle(track.Right + 10, 0, Math.Max(1, ClientSize.Width - track.Right - 10), ClientSize.Height);
+        TextRenderer.DrawText(e.Graphics, Text, Font, text, Enabled ? UiTheme.Ink : SystemColors.GrayText,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis);
+        if (Focused && ShowFocusCues)
+        {
+            using var path = UiTheme.Rounded(Rectangle.Inflate(track, 2, 2), 16);
+            using var pen = new Pen(UiTheme.Accent, 2);
+            e.Graphics.DrawPath(pen, path);
+        }
     }
 }
 

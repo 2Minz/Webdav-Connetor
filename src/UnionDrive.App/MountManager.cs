@@ -108,7 +108,7 @@ internal sealed class MountManager : IDisposable
                             try { ExplorerDriveAppearance.Apply(options.Drive, options.Volume); }
                             catch { Changed?.Invoke("탐색기 아이콘/이름을 적용하지 못했습니다."); }
                         }
-                        Report(MountState.Connected, $"{options.Volume} ({options.Drive}) 마운트됨 · NAS 접근은 드라이브 열기로 확인하세요.");
+                        Report(MountState.Connected, $"{options.Volume} ({options.Drive}) 마운트됨 · NAS 접근은 파일 탐색기에서 확인하세요.");
                         return;
                     }
                 }

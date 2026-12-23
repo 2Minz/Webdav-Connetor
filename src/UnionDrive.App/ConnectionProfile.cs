@@ -9,6 +9,12 @@ internal sealed record ConnectionProfile
     public string DriveLetter { get; init; } = "Z:";
     public string VolumeName { get; init; } = "UNION";
     public bool AutoConnect { get; init; }
+    // Null identifies profiles saved before the origin was recorded.
+    public bool? IsCompanyServer { get; init; }
+    internal bool IsCompanyConnection => IsCompanyServer ??
+        ((Name == "회사서버" || Name == "유니온테크") && VolumeName == "UNION" &&
+         Uri.TryCreate(ServerUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+         uri.Host.Equals("uniontech.synology.me", StringComparison.OrdinalIgnoreCase) && uri.Port == 5006 && uri.AbsolutePath == "/");
     public int CacheSizeGiB { get; init; } = 10;
     public int CacheAgeHours { get; init; } = 24;
     public int DirectoryCacheSeconds { get; init; } = 30;

@@ -27,6 +27,13 @@ internal sealed class DriveSession : IDisposable
     public bool Failed { get; private set; }
     public string Message { get; private set; } = "연결 끊김";
     public event Action? Changed;
+    public event Action<DriveSession, string>? MessageChanged;
+
+    private void SetMessage(string message)
+    {
+        Message = message;
+        MessageChanged?.Invoke(this, message);
+    }
 
     public DriveSession(ConnectionProfile profile, string root, Logger logger)
     {
@@ -34,7 +41,7 @@ internal sealed class DriveSession : IDisposable
         Mount = new MountManager(profile.MountOptions(root));
         stateHandler = message =>
         {
-            Message = message; Changed?.Invoke();
+            SetMessage(message); Changed?.Invoke();
             if (desired && !Busy && !Mount.HasProcess && Mount.State == MountState.Error) StartRetry();
         };
         Mount.Changed += stateHandler;
@@ -63,7 +70,7 @@ internal sealed class DriveSession : IDisposable
             }
             finally { environment.Clear(); }
         }
-        catch (Exception ex) { Failed = true; Message = MountManager.SafeMessage(ex); logger.Write("MountFailed", Profile.Id); }
+        catch (Exception ex) { Failed = true; SetMessage(MountManager.SafeMessage(ex)); logger.Write("MountFailed", Profile.Id); }
         finally { Busy = false; Changed?.Invoke(); }
     }
 
@@ -73,7 +80,7 @@ internal sealed class DriveSession : IDisposable
         if (Busy) throw new InvalidOperationException("드라이브 작업이 끝난 후 다시 시도하세요.");
         Busy = true; Changed?.Invoke();
         try { if (force) await Mount.ForceDisconnectAsync(); else await Mount.DisconnectAsync(); Failed = false; logger.Write("MountStopped", Profile.Id); }
-        catch (Exception ex) { Message = MountManager.SafeMessage(ex); throw; }
+        catch (Exception ex) { SetMessage(MountManager.SafeMessage(ex)); throw; }
         finally { Busy = false; Changed?.Invoke(); }
     }
 
@@ -99,6 +106,6 @@ internal sealed class DriveSession : IDisposable
     public void Dispose()
     {
         desired = false; lifetime.Cancel(); lifetime.Dispose();
-        Mount.Changed -= stateHandler; Mount.Dispose(); Changed = null;
+        Mount.Changed -= stateHandler; Mount.Dispose(); Changed = null; MessageChanged = null;
     }
 }

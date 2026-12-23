@@ -37,7 +37,32 @@ internal static class StartupManager
             if (IsOurs(key.GetValue(name))) key.DeleteValue(name, false);
     }
 
-    private static string Command => $"\"{Environment.ProcessPath}\" --startup";
-    private static bool IsOurs(object? value) => value is string command &&
-        string.Equals(command, Command, StringComparison.OrdinalIgnoreCase);
+    private static string? InstalledExecutable
+    {
+        get
+        {
+            var expectedDirectory = Path.GetFullPath(Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs", "UnionDrive"));
+            using var installation = Registry.CurrentUser.OpenSubKey(@"Software\UnionDrive\Installation");
+            if (installation?.GetValue("InstallDir") is not string registered) return null;
+            string registeredDirectory;
+            try { registeredDirectory = Path.GetFullPath(registered).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar); }
+            catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+            if (!string.Equals(registeredDirectory, expectedDirectory, StringComparison.OrdinalIgnoreCase)) return null;
+            var executable = Path.Combine(expectedDirectory, "UnionDrive.exe");
+            return File.Exists(executable) ? executable : null;
+        }
+    }
+
+    private static string StartupCommand(string executable) => $"\"{executable}\" --startup";
+    private static string Command => StartupCommand(InstalledExecutable ?? Environment.ProcessPath
+        ?? throw new InvalidOperationException("UDrive 실행 경로를 확인할 수 없습니다."));
+    private static bool IsOurs(object? value)
+    {
+        if (value is not string command) return false;
+        var current = Environment.ProcessPath;
+        var installed = InstalledExecutable;
+        return (current is not null && string.Equals(command, StartupCommand(current), StringComparison.OrdinalIgnoreCase)) ||
+            (installed is not null && string.Equals(command, StartupCommand(installed), StringComparison.OrdinalIgnoreCase));
+    }
 }
