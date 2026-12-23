@@ -1,4 +1,4 @@
-﻿#define AppVersion "0.2.9"
+﻿#define AppVersion GetEnv("UDRIVE_BUILD_VERSION")
 #define WinFspProduct "{C79D9B29-3AF0-45B3-9DB9-226F3C2D2204}"
 
 [Setup]
@@ -55,11 +55,25 @@ Type: files; Name: "{autodesktop}\Webdav Connetor.lnk"
 Root: HKCU; Subkey: "Software\UnionDrive\Installation"; ValueType: string; ValueName: "InstallDir"; ValueData: "{app}"; Flags: uninsdeletekey
 
 [Run]
-Filename: "{app}\UnionDrive.exe"; Description: "UDrive 실행"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\UnionDrive.exe"; Description: "UDrive 실행"; Flags: nowait postinstall skipifsilent; Check: not IsAutoUpdate
+Filename: "{app}\UnionDrive.exe"; Parameters: "--update-complete {code:SetupProcessId}"; Flags: nowait; Check: IsAutoUpdate
 
 [Code]
 var
   InstalledWinFsp, CompletedInstall, RestartNeeded: Boolean;
+
+function GetCurrentProcessId: Cardinal;
+  external 'GetCurrentProcessId@kernel32.dll stdcall';
+
+function IsAutoUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:UPDATE|0}') = '1';
+end;
+
+function SetupProcessId(Param: String): String;
+begin
+  Result := IntToStr(GetCurrentProcessId);
+end;
 
 function MsiQueryProductState(Product: String): Integer;
   external 'MsiQueryProductStateW@msi.dll stdcall';

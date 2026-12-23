@@ -1,0 +1,34 @@
+name: Build and publish UDrive update
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: udrive-release
+  cancel-in-progress: true
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Prepare official dependencies
+        shell: pwsh
+        run: ./packaging/prepare.ps1
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = "0.3.${{ github.run_number }}"
+          ./packaging/build.ps1 -Version $version
+          "UDRIVE_RELEASE_VERSION=$version" >> $env:GITHUB_ENV
+      - name: Publish versioned release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$env:UDRIVE_RELEASE_VERSION" "dist/UDrive-Setup-$env:UDRIVE_RELEASE_VERSION-win-x64.exe" "dist/UDrive-$env:UDRIVE_RELEASE_VERSION-source.zip" dist/latest.json dist/SHA256SUMS.txt --title "UDrive $env:UDRIVE_RELEASE_VERSION" --notes "UDrive Windows x64 installer and source."
+          if ($LASTEXITCODE -ne 0) { throw 'Release creation failed' }

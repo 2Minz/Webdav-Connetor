@@ -22,6 +22,7 @@ internal sealed class MainForm : Form
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip menu;
     private readonly bool startupMode;
+    private readonly int updatePid;
     private bool allowClose, exiting, configurationLoaded, restoringStartup;
     private const int AutoColumnWidth = 115, LetterColumnWidth = 145, StatusColumnWidth = 135;
     private readonly Font headingFont = new("Segoe UI", 20, FontStyle.Bold);
@@ -29,9 +30,9 @@ internal sealed class MainForm : Form
     private readonly Font driveFont = new("Segoe UI", 12, FontStyle.Bold);
     private readonly ImageList cardSpacing = new() { ImageSize = new Size(1, 78), ColorDepth = ColorDepth.Depth32Bit };
 
-    public MainForm(bool startupMode = false, ConfigurationManager? configuration = null)
+    public MainForm(bool startupMode = false, ConfigurationManager? configuration = null, int updatePid = 0)
     {
-        this.startupMode = startupMode; this.configuration = configuration ?? new(); logger = new(this.configuration.DataRoot);
+        this.startupMode = startupMode; this.updatePid = updatePid; this.configuration = configuration ?? new(); logger = new(this.configuration.DataRoot);
         Text = "UDrive"; ClientSize = new Size(980, 600); FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; Icon = AppIcon.Load();
         StartPosition = FormStartPosition.CenterScreen; Font = SystemFonts.MessageBoxFont;
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(24), ColumnCount = 1, RowCount = 6 };
@@ -176,6 +177,7 @@ internal sealed class MainForm : Form
             details.Text = sessions.Count == 0 ? "드라이브 추가에서 NAS 주소와 계정을 입력하세요." : "드라이브를 선택해 개별 연결·연결 해제·설정을 관리하세요.";
             logger.Write("ApplicationStarted"); UpdateControls(); if (startupMode) Hide();
             await Task.WhenAll(sessions.Where(s => s.Profile.AutoConnect).Select(s => s.ConnectAsync()));
+            await UpdateManager.OnStartupAsync(this, configuration.DataRoot, updatePid);
         }
         catch (Exception ex) { details.Text = "시작 준비 실패: " + MountManager.SafeMessage(ex) + " 설정 파일과 캐시는 보존되었습니다."; }
     }

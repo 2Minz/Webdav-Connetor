@@ -14,7 +14,10 @@ internal static class Program
             return 0;
         }
         ApplicationConfiguration.Initialize();
-        using var form = new MainForm(args.Contains("--startup"));
+        var updatePid = 0;
+        var updateIndex = Array.IndexOf(args, "--update-complete");
+        if (updateIndex >= 0 && updateIndex + 1 < args.Length) int.TryParse(args[updateIndex + 1], out updatePid);
+        using var form = new MainForm(args.Contains("--startup"), updatePid: updatePid);
         using var exitSignal = new EventWaitHandle(false, EventResetMode.AutoReset, AppLifetime.ExitEventName);
         var registration = ThreadPool.RegisterWaitForSingleObject(exitSignal, (_, _) =>
         {
