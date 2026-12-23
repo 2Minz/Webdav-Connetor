@@ -12,6 +12,8 @@ internal static class UpdateManager
     private const long MaximumBytes = 256L * 1024 * 1024;
     private sealed record Manifest(string Version, string Sha256, long Size);
     private sealed record State(DateTimeOffset Boot, DateTimeOffset PostponeUntil);
+    private static int checking;
+    public static string CurrentVersion => (Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0)).ToString(3);
 
     public static async Task OnStartupAsync(Form owner, string root, int installerPid)
     {
@@ -27,6 +29,19 @@ internal static class UpdateManager
             return;
         }
         Cleanup(updates);
+        await CheckAsync(owner, root, manual: false);
+    }
+
+    public static Task CheckManuallyAsync(Form owner, string root) => CheckAsync(owner, root, manual: true);
+
+    private static async Task CheckAsync(Form owner, string root, bool manual)
+    {
+        if (Interlocked.Exchange(ref checking, 1) != 0)
+        {
+            if (manual) MessageBox.Show(owner, "업데이트를 확인하고 있습니다. 잠시 후 다시 시도하세요.", "UDrive 업데이트", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        var updates = Path.Combine(root, "Updates");
         try
         {
             using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
@@ -35,12 +50,18 @@ internal static class UpdateManager
             State? state = null;
             try { if (File.Exists(statePath)) state = JsonSerializer.Deserialize<State>(await File.ReadAllTextAsync(statePath)); } catch (JsonException) { }
             var boot = DateTimeOffset.UtcNow - TimeSpan.FromMilliseconds(Environment.TickCount64);
-            if (state is not null && (Math.Abs((state.Boot - boot).TotalMinutes) < 2 || state.PostponeUntil > DateTimeOffset.UtcNow)) return;
-            await File.WriteAllTextAsync(statePath, JsonSerializer.Serialize(new State(boot, state?.PostponeUntil ?? DateTimeOffset.MinValue)));
+            if (!manual && state is not null && (Math.Abs((state.Boot - boot).TotalMinutes) < 2 || state.PostponeUntil > DateTimeOffset.UtcNow)) return;
+            if (!manual) await File.WriteAllTextAsync(statePath, JsonSerializer.Serialize(new State(boot, state?.PostponeUntil ?? DateTimeOffset.MinValue)));
             var manifest = await http.GetFromJsonAsync<Manifest>(ReleaseRoot + "/latest/download/latest.json");
             var current = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0);
-            if (manifest is null || !Version.TryParse(manifest.Version, out var latest) || latest <= current ||
-                manifest.Size <= 0 || manifest.Size > MaximumBytes || manifest.Sha256 is not { Length: 64 } || !manifest.Sha256.All(Uri.IsHexDigit)) return;
+            if (manifest is null || !Version.TryParse(manifest.Version, out var latest) ||
+                manifest.Size <= 0 || manifest.Size > MaximumBytes || manifest.Sha256 is not { Length: 64 } || !manifest.Sha256.All(Uri.IsHexDigit))
+                throw new InvalidDataException("업데이트 정보를 확인할 수 없습니다.");
+            if (latest <= current)
+            {
+                if (manual) MessageBox.Show(owner, "현재 최신 버전입니다.", "UDrive 업데이트", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             owner.Show(); owner.Activate();
             using var prompt = new UpdatePrompt(latest.ToString());
             var choice = prompt.ShowDialog(owner);
@@ -93,7 +114,11 @@ internal static class UpdateManager
             };
             progress.ShowDialog(owner);
         }
-        catch (Exception) { /* Network errors must not prevent normal drive use. */ }
+        catch (Exception)
+        {
+            if (manual && !owner.IsDisposed) MessageBox.Show(owner, "업데이트를 확인하지 못했습니다. 인터넷 연결을 확인한 후 다시 시도해 주세요.", "UDrive 업데이트", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally { Interlocked.Exchange(ref checking, 0); }
     }
 
     private static void Cleanup(string updates)

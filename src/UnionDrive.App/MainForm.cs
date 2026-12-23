@@ -28,6 +28,8 @@ internal sealed class MainForm : Form
     private readonly Font headingFont = new("Segoe UI", 20, FontStyle.Bold);
     private readonly Font cardFont = new("맑은 고딕", 11, FontStyle.Bold);
     private readonly Font driveFont = new("Segoe UI", 12, FontStyle.Bold);
+    private readonly Font versionFont = new("Segoe UI", 8.5f);
+    private readonly ToolTip updateToolTip = new();
     private readonly ImageList cardSpacing = new() { ImageSize = new Size(1, 78), ColorDepth = ColorDepth.Depth32Bit };
 
     public MainForm(bool startupMode = false, ConfigurationManager? configuration = null, int updatePid = 0)
@@ -40,7 +42,16 @@ internal sealed class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 40));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         foreach (var height in new[] { 54, 64, 54 }) layout.RowStyles.Add(new RowStyle(SizeType.Absolute, height));
-        layout.Controls.Add(new Label { Text = "MOUNTED DRIVE LIST", Font = headingFont, AutoSize = true, Margin = new Padding(0, 0, 0, 10), ForeColor = UiTheme.Ink }, 0, 0);
+        var titleRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, RowCount = 1, Margin = new Padding(0, 0, 0, 10), Padding = new Padding(0, 0, SystemInformation.VerticalScrollBarWidth + 4, 0) };
+        titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        titleRow.Controls.Add(new Label { Text = "MOUNTED DRIVE LIST", Font = headingFont, AutoSize = true, Anchor = AnchorStyles.Left, Margin = Padding.Empty, ForeColor = UiTheme.Ink }, 0, 0);
+        var versionRow = new FlowLayoutPanel { AutoSize = true, Anchor = AnchorStyles.Right, FlowDirection = FlowDirection.RightToLeft, WrapContents = false, Margin = Padding.Empty };
+        var checkUpdate = new UpdateCheckButton { Margin = new Padding(2, 0, 0, 0) };
+        updateToolTip.SetToolTip(checkUpdate, "새 업데이트 확인");
+        checkUpdate.Click += async (_, _) => { ClearDetails(); await UpdateManager.CheckManuallyAsync(this, this.configuration.DataRoot); };
+        versionRow.Controls.Add(checkUpdate);
+        versionRow.Controls.Add(new Label { Text = $"ver. {UpdateManager.CurrentVersion}", Font = versionFont, AutoSize = true, Margin = new Padding(0, 4, 0, 0), ForeColor = Color.FromArgb(116, 128, 151) });
+        titleRow.Controls.Add(versionRow, 1, 0); layout.Controls.Add(titleRow, 0, 0);
         var listHeader = new Panel { Dock = DockStyle.Fill };
         listHeader.Paint += (_, e) => DrawListHeader(e.Graphics, Math.Max(0, drives.Columns.Count > 0 ? drives.Columns[0].Width : listHeader.ClientSize.Width), listHeader.ClientSize.Height);
         layout.Controls.Add(listHeader, 0, 1);
@@ -375,12 +386,12 @@ internal sealed class MainForm : Form
         if (disposing)
         {
             NetworkChange.NetworkAvailabilityChanged -= OnNetworkAvailability; SystemEvents.PowerModeChanged -= OnPowerMode;
-            foreach (var session in sessions) session.Dispose(); sessions.Clear(); tray.Visible = false; tray.Dispose(); menu.Dispose();
+            foreach (var session in sessions) session.Dispose(); sessions.Clear(); tray.Visible = false; tray.Dispose(); menu.Dispose(); updateToolTip.Dispose();
         }
         var appIcon = Icon;
         base.Dispose(disposing);
         if (disposing) appIcon?.Dispose();
         if (disposing) headingFont.Dispose();
-        if (disposing) { cardFont.Dispose(); driveFont.Dispose(); cardSpacing.Dispose(); }
+        if (disposing) { cardFont.Dispose(); driveFont.Dispose(); versionFont.Dispose(); cardSpacing.Dispose(); }
     }
 }

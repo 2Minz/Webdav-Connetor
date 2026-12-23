@@ -1,5 +1,5 @@
 ﻿#requires -Version 7.0
-param([string]$Configuration = 'Release', [string]$Version = '0.3.0')
+param([string]$Configuration = 'Release', [string]$Version = '0.3.2')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Push-Location $projectRoot
